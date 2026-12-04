@@ -56,14 +56,18 @@
     }
     // 서버에 올리기. 실패하면 dirty로 표시해 두고 다음에 다시 올린다.
     // 다른 기기에서 더 많이 한 기록이 서버에 있으면 덮어쓰지 않고 서버 기록을 받아 온다.
+    // up: 서버에 올라간 적 있음. 올라갔던 기록이 서버에서 사라졌으면 선생님이 지운 것이므로 다시 올리지 않는다(removed).
     function push(u) {
       var key = keyOf(u.cls, u.num);
+      if (u.removed) return Promise.resolve(false);
       return FBP.then(function (fb) {
         if (!fb) throw new Error('offline');
         return fb.claim(key, u.name).then(function () { return fb.load(key); }).then(function (remote) {
-          if (remote && (remote.plays || 0) > u.plays) { load().users[key] = norm(remote); return; }
-          var data = JSON.parse(JSON.stringify(u)); delete data.dirty;
-          return fb.save(key, u.name, data, boardOf(u));
+          if (remote && (remote.plays || 0) > u.plays) { var r = load().users[key] = norm(remote); r.up = true; return; }
+          if (!remote && u.up) { u.removed = true; return; }
+          if (remote && (remote.plays || 0) === u.plays && !u.dirty) return;   // 이미 같은 기록이 올라가 있음
+          var data = JSON.parse(JSON.stringify(u)); delete data.dirty; delete data.up; delete data.removed;
+          return fb.save(key, u.name, data, boardOf(u)).then(function () { u.up = true; });
         });
       }).then(function () { u.dirty = false; online = true; save(); return true; },
               function () { u.dirty = true; online = false; save(); return false; });
@@ -81,7 +85,9 @@
       login: function (c, n, name) {
         var d = load(), key = keyOf(c, n), u = d.users[key];
         var taken = new Error(c + '반 ' + n + '번은 이미 다른 이름으로 등록되어 있어요. 선생님께 말씀하세요.');
-        if (u && u.name !== name) return Promise.reject(taken);
+        if (u && u.removed) { delete d.users[key]; u = null; }
+        // 이 기기에 같은 번호가 다른 이름으로 남아 있음: 서버가 새 이름을 받아 주면(선생님이 번호를 비운 경우 등) 남은 것은 버린다
+        var mismatch = !!(u && u.name !== name);
         var hasFb = false;
         return FBP.then(function (fb) {
           if (!fb) return null;
@@ -89,10 +95,18 @@
           return fb.claim(key, name).then(function () { return fb.load(key); });
         }).then(function (remote) {
           online = hasFb;
+          if (mismatch) {
+            if (!hasFb) throw taken;
+            delete d.users[key]; u = null;
+          }
           if (remote) {
             remote = norm(remote);
             // 서버 기록이 더 많이 했거나 같으면 서버 것을 쓴다
             if (!u || remote.plays >= (u.plays || 0)) { u = d.users[key] = remote; u.dirty = false; }
+            u.up = true;
+          } else if (hasFb && u && u.up) {
+            // 서버에 올렸던 기록이 없어짐 = 선생님이 지움. 처음부터 새로 시작한다
+            delete d.users[key]; u = null;
           }
           if (!u) u = d.users[key] = fresh(c, n, name);
           d.cur = key; save();
@@ -102,15 +116,24 @@
           if (e && e.code === 'name') throw taken;
           // 인터넷 문제: 이 기기에만 저장하고 계속한다
           online = false;
+          if (mismatch) throw taken;
           if (!u) u = d.users[key] = fresh(c, n, name);
           d.cur = key; save();
           return u;
         });
       },
+      has: function (c, n) { return !!load().users[keyOf(c, n)]; },
+      // 선생님이 지운 기록이면 이 기기에서도 지우고 true
+      dropIfRemoved: function () {
+        var d = load(), u = cur();
+        if (!u || !u.removed) return false;
+        delete d.users[d.cur]; d.cur = null; delete d.opts.lastLogin; save();
+        return true;
+      },
       current: cur,
       isOnline: function () { return online; },
-      // 새로고침으로 바로 메뉴에 들어온 경우: 못 올린 기록이 있으면 올린다
-      sync: function () { var u = cur(); return u && u.dirty ? push(u) : Promise.resolve(true); },
+      // 새로고침으로 바로 메뉴에 들어온 경우: 못 올린 기록이 있으면 올리고, 서버 기록이 지워졌는지도 확인한다
+      sync: function () { var u = cur(); return u && (u.dirty || u.up) ? push(u) : Promise.resolve(true); },
       logout: function () { var d = load(); d.cur = null; save(); return Promise.resolve(); },
       saveRun: function (run) {
         var u = cur();
@@ -1175,16 +1198,27 @@
   function initLogin() {
     $('l-school').textContent = CONFIG.school + ' ' + CONFIG.grade + '학년';
     var sel = $('l-cls');
+    var o0 = document.createElement('option'); o0.value = ''; o0.textContent = '반 선택'; sel.appendChild(o0);
     for (var i = 1; i <= CONFIG.classCount; i++) { var o = document.createElement('option'); o.value = i; o.textContent = i + '반'; sel.appendChild(o); }
     $('l-num').max = CONFIG.maxNumber;
     var last = Store.opt('lastLogin');
     if (last) { sel.value = last.c; $('l-num').value = last.n; $('l-name').value = last.name; }
-    function go() {
+    function hideConfirm() { $('l-confirm').classList.add('hidden'); $('l-go').classList.remove('hidden'); }
+    function go(sure) {
       var c = +sel.value, n = +$('l-num').value, name = $('l-name').value.trim();
       var err = $('l-err');
+      if (!(c >= 1 && c <= CONFIG.classCount)) { err.textContent = '반을 골라 주세요.'; return; }
       if (!(n >= 1 && n <= CONFIG.maxNumber)) { err.textContent = '번호를 1~' + CONFIG.maxNumber + ' 사이로 적어 주세요.'; return; }
       if (!/^[가-힣]{2,4}$/.test(name)) { err.textContent = '이름은 한글 2~4글자로 적어 주세요.'; return; }
       err.textContent = '';
+      // 이 기기에서 처음 들어가는 번호면 한 번 더 확인(다른 반·번호로 잘못 등록하는 일을 줄임)
+      if (sure !== true && !Store.has(c, n)) {
+        $('l-confirm-t').innerHTML = '<b>' + CONFIG.grade + '학년 ' + c + '반 ' + n + '번 ' + esc(name) + '</b><br>이 기기에서 처음 들어가요. 반·번호·이름이 모두 맞나요?';
+        $('l-confirm').classList.remove('hidden'); $('l-go').classList.add('hidden');
+        $('l-yes').focus();
+        return;
+      }
+      hideConfirm();
       var btn = $('l-go'), label = btn.textContent;
       btn.disabled = true; btn.textContent = '들어가는 중…';
       Store.login(c, n, name).then(function () {
@@ -1194,12 +1228,25 @@
         if (!Store.isOnline()) toast('인터넷이 안 돼서 이 기기에만 저장해요. 연결되면 올라가요.');
       }, function (e) { btn.disabled = false; btn.textContent = label; err.textContent = e.message; });
     }
-    $('l-go').onclick = go;
+    $('l-go').onclick = function () { go(); };
+    $('l-yes').onclick = function () { go(true); };
+    $('l-no').onclick = function () { hideConfirm(); sel.focus(); };
+    ['l-cls', 'l-num', 'l-name'].forEach(function (id) { $(id).addEventListener('input', hideConfirm); });
     $('l-name').addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+  }
+  // 선생님이 이 번호의 기록을 지웠으면: 이 기기에서도 지우고 로그인 화면으로
+  function kickIfRemoved() {
+    if (!Store.dropIfRemoved()) return false;
+    G = null; hideOverlays(); $('pauseBtn').classList.add('hidden');
+    $('l-cls').value = ''; $('l-num').value = ''; $('l-name').value = '';
+    show('s-login');
+    $('l-err').textContent = '선생님이 이 번호의 기록을 지웠어요. 자기 반·번호·이름으로 다시 들어와 주세요.';
+    return true;
   }
 
   function unlocked(u, s) { return ALL || s === 1 || (u.cleared && u.cleared[s - 1]); }
   function openMenu() {
+    if (kickIfRemoved()) return;
     var u = Store.current();
     if (!u) { show('s-login'); return; }
     G = null; hideOverlays(); $('pauseBtn').classList.add('hidden');
@@ -1593,7 +1640,7 @@
   Snd.on = Store.opt('sound') !== 0;
   initLogin();
   bindUI();
-  if (Store.current()) { openMenu(); Store.sync(); } else show('s-login');
+  if (Store.current()) { openMenu(); Store.sync().then(function () { if (!G) kickIfRemoved(); }); } else show('s-login');
   requestAnimationFrame(frame);
 
   // 디버그용(콘솔): 현재 상태 확인

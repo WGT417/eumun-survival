@@ -40,6 +40,9 @@
   .login select, .login input { display: block; width: 100%; margin-top: 6px; padding: 12px; font-size: 18px; border-radius: 10px;
     border: 1px solid var(--line); background: #10172a; color: var(--text); font-family: inherit; user-select: text; -webkit-user-select: text; }
   .login .school { text-align: center; font-weight: 700; margin-bottom: 14px; color: var(--accent); }
+  .login .confirm { padding: 14px; border-radius: 12px; border: 1px solid var(--accent); background: rgba(255,209,102,.08); }
+  .login .confirm p { margin: 0 0 12px; line-height: 1.6; text-align: center; }
+  .login .confirm b { font-size: 18px; color: var(--accent); }
 
   /* 메뉴 */
   .who { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
@@ -176,6 +179,10 @@
       </div>
       <label>이름 <input id="l-name" maxlength="4" autocomplete="off" placeholder="이름 (한글)"></label>
       <button id="l-go" class="btn primary big">입장하기</button>
+      <div id="l-confirm" class="confirm hidden">
+        <p id="l-confirm-t"></p>
+        <div class="row"><button id="l-yes" class="btn primary grow">맞아요, 들어가기</button><button id="l-no" class="btn grow">고칠게요</button></div>
+      </div>
       <p id="l-err" class="err"></p>
       <p class="note">같은 반·번호·이름으로 들어오면 기록이 이어져요.<br>다른 친구 번호로 들어가면 그 친구 기록이 섞여요. 꼭 자기 번호로!</p>
     </div>
@@ -316,13 +323,13 @@
 <div id="banner" class="hidden"></div>
 <div id="toast" class="hidden"></div>
 
-<script src="config.js?v=3"></script>
+<script src="config.js?v=4"></script>
 <script>
   // fb.js(서버 연결)가 준비되면 알려 주는 약속. 인터넷이 안 되면 8초 뒤 '서버 없음'으로 넘어간다.
   window.EumunFBReady = new Promise(function (ok) { window.__eumunFBOk = ok; setTimeout(function () { ok(null); }, 8000); });
 </script>
-<script type="module" src="fb.js?v=3" onerror="window.__eumunFBOk && window.__eumunFBOk(null)"></script>
-<script src="questions.js?v=3"></script>
-<script src="game.js?v=3"></script>
+<script type="module" src="fb.js?v=4" onerror="window.__eumunFBOk && window.__eumunFBOk(null)"></script>
+<script src="questions.js?v=4"></script>
+<script src="game.js?v=4"></script>
 </body>
 </html>
