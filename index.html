@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>음운 서바이벌 — 받침을 지켜라!</title>
+<style>
+  :root {
+    --bg: #141b2d; --panel: #1e2740; --panel2: #263152; --line: #34406a;
+    --text: #eef1f8; --dim: #9aa6c4; --accent: #ffd166; --ok: #4ade80; --no: #ff6b6b; --blue: #4cc9f0;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+    font-family: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", "Nanum Gothic", sans-serif; }
+  body { user-select: none; -webkit-user-select: none; touch-action: none; }
+  #cv { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+  .hidden { display: none !important; }
+
+  /* 화면(스크롤 가능한 패널) */
+  .screen { position: fixed; inset: 0; overflow-y: auto; touch-action: pan-y; padding: 24px 16px 40px;
+    background: radial-gradient(ellipse at top, rgba(76,201,240,.10), transparent 60%), rgba(20,27,45,.92); z-index: 10; }
+  .wrap { max-width: 620px; margin: 0 auto; }
+  h1 { font-size: 34px; margin: 18px 0 2px; letter-spacing: -1px; text-align: center; }
+  h1 .hl { color: var(--accent); }
+  .sub { text-align: center; color: var(--dim); margin: 0 0 22px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+  .btn { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; font-weight: 700; }
+  .btn:hover { border-color: var(--blue); }
+  .btn.primary { background: #2563eb; border-color: #3b82f6; }
+  .btn.big { width: 100%; padding: 15px; font-size: 18px; }
+  .btn.small { padding: 7px 11px; font-size: 14px; font-weight: 600; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .grow { flex: 1; }
+  .err { color: var(--no); min-height: 1.3em; margin: 10px 0 0; font-size: 15px; }
+  .note { color: var(--dim); font-size: 13px; line-height: 1.6; }
+
+  /* 로그인 */
+  .login label { display: block; margin: 0 0 12px; font-weight: 700; color: var(--dim); font-size: 14px; }
+  .login select, .login input { display: block; width: 100%; margin-top: 6px; padding: 12px; font-size: 18px; border-radius: 10px;
+    border: 1px solid var(--line); background: #10172a; color: var(--text); font-family: inherit; user-select: text; -webkit-user-select: text; }
+  .login .school { text-align: center; font-weight: 700; margin-bottom: 14px; color: var(--accent); }
+
+  /* 메뉴 */
+  .who { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .who b { font-size: 18px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 6px; text-align: center; }
+  .stat .v { font-size: 20px; font-weight: 800; }
+  .stat .k { font-size: 12px; color: var(--dim); }
+  .stages { display: grid; gap: 10px; margin-bottom: 16px; }
+  .stage { display: flex; align-items: center; gap: 14px; text-align: left; width: 100%; padding: 14px 16px; border-radius: 14px;
+    background: var(--panel); border: 1px solid var(--line); }
+  .stage:hover:not(.locked) { border-color: var(--accent); transform: translateY(-1px); }
+  .stage .num { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; font-weight: 900;
+    background: #2a355c; color: var(--accent); flex: none; }
+  .stage .t { font-weight: 800; font-size: 17px; }
+  .stage .r { color: var(--dim); font-size: 13px; margin-top: 2px; }
+  .stage .best { margin-left: auto; text-align: right; font-size: 13px; color: var(--dim); flex: none; }
+  .stage .best b { display: block; color: var(--text); font-size: 16px; }
+  .stage.locked { opacity: .45; cursor: not-allowed; }
+  .stage.clear .num { background: #1f5134; color: var(--ok); }
+  .menu-btns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+
+  /* 랭킹 / 오답 */
+  .tabs { display: flex; gap: 6px; margin: 10px 0 12px; }
+  .tab { flex: 1; padding: 10px 4px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); font-weight: 700; font-size: 14px; }
+  .tab.on { background: #2563eb; border-color: #3b82f6; }
+  .rank-list { list-style: none; padding: 0; margin: 0; }
+  .rank-list li { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--line); }
+  .rank-list li.me { background: rgba(255,209,102,.12); border-radius: 10px; }
+  .rank-list .pos { width: 30px; font-weight: 900; color: var(--accent); text-align: center; }
+  .rank-list .nm { flex: 1; }
+  .rank-list .val { font-weight: 800; }
+  .empty { color: var(--dim); text-align: center; padding: 30px 0; }
+  .wrong-item { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .wrong-item .q { font-weight: 700; line-height: 1.5; }
+  .wrong-item .a { color: var(--ok); margin-top: 4px; }
+  .wrong-item .x { color: var(--dim); font-size: 13px; margin-top: 4px; line-height: 1.5; }
+  .badge { display: inline-block; font-size: 12px; padding: 2px 7px; border-radius: 99px; background: #3a2340; color: #ff8fb1; margin-left: 6px; vertical-align: middle; }
+  .help h3 { margin: 18px 0 6px; color: var(--accent); }
+  .help p, .help li { line-height: 1.65; }
+  .wtable { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .wtable td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+  /* 게임 위 오버레이 */
+  .overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 14px;
+    background: rgba(8,12,24,.62); overflow-y: auto; touch-action: pan-y; }
+  .overlay > .card { width: 100%; max-width: 560px; max-height: 100%; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .qhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 14px; color: var(--dim); }
+  .qtag { background: #2563eb; color: #fff; border-radius: 99px; padding: 3px 10px; font-weight: 700; }
+  .qtag.boss { background: #be123c; }
+  .qtag.review { background: #7c3aed; }
+  .qtag.chest { background: #b45309; }
+  /* 나의 음운 지도 */
+  .mastery { margin-bottom: 16px; }
+  .mastery h3 { margin: 0 0 4px; font-size: 16px; }
+  .mrow { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 4.6em; gap: 8px; align-items: center; padding: 5px 0; font-size: 14px; }
+  .mrow .bar { height: 10px; background: #10172a; border-radius: 99px; overflow: hidden; }
+  .mrow .bar i { display: block; height: 100%; border-radius: 99px; }
+  .mrow .num { text-align: right; color: var(--dim); font-size: 12px; white-space: nowrap; }
+  .mrow .weak { color: #ff8fb1; font-weight: 800; }
+  #q-prompt { font-size: 21px; line-height: 1.55; margin: 6px 0 16px; word-break: keep-all; }
+  #q-prompt b { color: var(--accent); }
+  .opts { display: grid; gap: 9px; }
+  .opt { display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px; font-size: 19px; border-radius: 12px;
+    background: var(--panel2); border: 2px solid var(--line); font-weight: 700; word-break: keep-all; }
+  .opt .k { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: #10172a; color: var(--dim); font-size: 14px; flex: none; }
+  .opt:hover:not([disabled]) { border-color: var(--accent); }
+  .opt.right { border-color: var(--ok); background: #18402b; }
+  .opt.wrong { border-color: var(--no); background: #4a1d24; }
+  .opt[disabled] { cursor: default; }
+  .fb { margin-top: 14px; padding: 14px; border-radius: 12px; background: #10172a; border: 1px solid var(--line); line-height: 1.6; font-size: 15px; }
+  .fb .ttl { font-size: 18px; font-weight: 900; margin-bottom: 6px; }
+  .fb .ttl.ok { color: var(--ok); }
+  .fb .ttl.no { color: var(--no); }
+  .fb .ans { font-weight: 800; color: var(--accent); }
+  .fb .chain { margin: 6px 0; padding: 8px 10px; background: #1b2440; border-radius: 8px; font-weight: 700; }
+  .fb ul { margin: 6px 0; padding-left: 18px; color: #cfd6ea; }
+  .fb .pg { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 99px; background: #3b2f0b; color: var(--accent); font-weight: 700; font-size: 13px; }
+  .fb .memo { color: #ffc2d1; }
+  #q-next { margin-top: 14px; }
+  #q-next[disabled] { opacity: .45; }
+
+  .ups { display: grid; gap: 10px; }
+  .up { display: flex; gap: 14px; align-items: center; text-align: left; padding: 14px; border-radius: 14px; background: var(--panel2); border: 2px solid var(--line); }
+  .up:hover { border-color: var(--accent); }
+  .up .ic { width: 54px; height: 54px; border-radius: 14px; display: grid; place-items: center; font-size: 26px; font-weight: 900; color: #10172a; flex: none; }
+  .up .nm { font-weight: 900; font-size: 17px; }
+  .up .lv { font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: #10172a; color: var(--accent); margin-left: 6px; }
+  .up .ds { color: #cfd6ea; font-size: 14px; margin-top: 3px; }
+  .up .fact { color: var(--dim); font-size: 12px; margin-top: 3px; }
+
+  .res-score { text-align: center; font-size: 44px; font-weight: 900; color: var(--accent); margin: 4px 0; }
+  .res-title { text-align: center; font-size: 24px; font-weight: 900; margin: 4px 0; }
+  .res-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0; }
+  .res-grid .stat .v { font-size: 18px; }
+  .newbest { text-align: center; color: var(--ok); font-weight: 800; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
+
+  /* 게임 중 버튼·배너 */
+  #pauseBtn { position: fixed; top: 34px; right: 12px; z-index: 15; width: 42px; height: 42px; border-radius: 12px;
+    background: rgba(30,39,64,.85); border: 1px solid var(--line); font-size: 18px; font-weight: 900; }
+  #banner { position: fixed; top: 92px; left: 50%; transform: translateX(-50%); z-index: 16; pointer-events: none;
+    padding: 10px 18px; border-radius: 14px; background: rgba(190,18,60,.92); font-weight: 800; font-size: 17px; text-align: center;
+    max-width: 92vw; word-break: keep-all; box-shadow: 0 10px 30px rgba(0,0,0,.4); transition: opacity .4s; }
+  #banner.info { background: rgba(37,99,235,.92); }
+  #banner.fade { opacity: 0; }
+  #toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 30; background: #10172a; border: 1px solid var(--line);
+    padding: 10px 16px; border-radius: 12px; font-weight: 700; pointer-events: none; transition: opacity .3s; }
+
+  @media (max-width: 480px) {
+    h1 { font-size: 28px; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    #q-prompt { font-size: 19px; }
+    .opt { font-size: 17px; padding: 12px; }
+    .res-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<!-- 로그인 -->
+<section id="s-login" class="screen hidden">
+  <div class="wrap login">
+    <h1>음운 <span class="hl">서바이벌</span></h1>
+    <p class="sub">받침을 지켜라! · 우겸T 겨울방학 음운 특강</p>
+    <div class="card">
+      <div class="school" id="l-school"></div>
+      <div class="row">
+        <label class="grow">반 <select id="l-cls"></select></label>
+        <label class="grow">번호 <input id="l-num" type="number" inputmode="numeric" min="1" placeholder="번호"></label>
+      </div>
+      <label>이름 <input id="l-name" maxlength="4" autocomplete="off" placeholder="이름 (한글)"></label>
+      <button id="l-go" class="btn primary big">입장하기</button>
+      <p id="l-err" class="err"></p>
+      <p class="note">같은 반·번호·이름으로 들어오면 기록이 이어져요.<br>다른 친구 번호로 들어가면 그 친구 기록이 섞여요. 꼭 자기 번호로!</p>
+    </div>
+  </div>
+</section>
+
+<!-- 메뉴 -->
+<section id="s-menu" class="screen hidden">
+  <div class="wrap">
+    <h1>음운 <span class="hl">서바이벌</span></h1>
+    <p class="sub">5분 버티면 스테이지 클리어! 레벨 업마다 음운 문제가 나와요.</p>
+    <div class="who"><b id="m-who"></b><button id="m-logout" class="btn small">로그아웃</button></div>
+    <div class="stats" id="m-stats"></div>
+    <div class="stages" id="m-stages"></div>
+    <div class="card mastery" id="m-mastery"></div>
+    <div class="menu-btns">
+      <button id="m-rank" class="btn">🏆 랭킹</button>
+      <button id="m-notes" class="btn">📒 오답 노트</button>
+      <button id="m-help" class="btn">❓ 게임 방법</button>
+      <button id="m-sound" class="btn">🔊 소리 켜짐</button>
+    </div>
+  </div>
+</section>
+
+<!-- 랭킹 -->
+<section id="s-rank" class="screen hidden">
+  <div class="wrap">
+    <div class="row"><button class="btn small back">← 메뉴</button><h2 class="grow" style="margin:0;text-align:center">랭킹</h2><span style="width:70px"></span></div>
+    <div class="tabs">
+      <button class="tab on" data-k="best">최고 점수</button>
+      <button class="tab" data-k="correct">정답왕</button>
+      <button class="tab" data-k="conquer">오답 정복</button>
+    </div>
+    <div class="tabs" style="margin-top:-4px">
+      <button class="tab on" data-c="all">3학년 전체</button>
+      <button class="tab" data-c="mine">우리 반</button>
+    </div>
+    <p class="note" id="r-desc"></p>
+    <div class="card" style="padding:6px"><ul class="rank-list" id="r-list"></ul></div>
+    <p class="note" id="r-note"></p>
+  </div>
+</section>
+
+<!-- 오답 노트 -->
+<section id="s-notes" class="screen hidden">
+  <div class="wrap">
+    <div class="row"><button class="btn small back">← 메뉴</button><h2 class="grow" style="margin:0;text-align:center">오답 노트</h2><span style="width:70px"></span></div>
+    <p class="note">틀린 문제는 다음 게임에서 다시 나와요. 맞히면 <b>오답 정복</b> 점수가 올라가고 노트에서 사라져요.</p>
+    <div class="card" style="padding:4px" id="n-list"></div>
+  </div>
+</section>
+
+<!-- 게임 방법 -->
+<section id="s-help" class="screen hidden">
+  <div class="wrap help">
+    <div class="row"><button class="btn small back">← 메뉴</button><h2 class="grow" style="margin:0;text-align:center">게임 방법</h2><span style="width:70px"></span></div>
+    <div class="card" style="margin-top:12px">
+      <h3>🎮 조작</h3>
+      <p>컴퓨터: <b>W A S D</b> 또는 <b>방향키</b>로 이동, <b>P / Esc</b> 일시정지, 문제는 <b>1 2 3</b> 키로 고를 수 있어요.<br>
+         휴대폰·태블릿: 화면 아무 곳이나 누른 채 끌면 그쪽으로 움직여요.</p>
+      <h3>⚔️ 공격은 자동</h3>
+      <p>무기가 알아서 공격해요. 몰려오는 자음 몬스터를 피해 다니면서 떨어진 <b>보석</b>을 주우세요.</p>
+      <h3>📈 자음이 점점 강해져요</h3>
+      <p><b>예사소리(ㄱㄷㅂ) → 거센소리(ㅋㅌㅍ, 1:15) → 된소리(ㄲㄸㅃ, 2:30) → 겹받침(ㄳㄺㄼ, 3:45)</b> 순서로 바뀔 때마다 훨씬 튼튼해져요.
+         피하기만 하면 버틸 수 없어요. <b>문제를 맞혀 무기를 강화</b>해야 쓰러뜨릴 수 있어요.</p>
+      <h3>📝 레벨 업 = 음운 문제</h3>
+      <ul>
+        <li>보석을 모으면 레벨 업 → <b>음운 문제</b>가 나와요.</li>
+        <li>맞히면 <b>강화 3개</b> 중 하나 선택 + <b>체력 회복</b> + <b>콤보</b>가 올라 점수가 최대 3배!</li>
+        <li>틀리면 해설을 본 뒤 <b>비슷한 문제에 다시 도전</b>! 맞히면 강화 2개, 또 틀리면 1개만 받아요. 콤보는 초기화돼요.</li>
+        <li><b>받침 상자</b>(강적이 떨어뜨림)를 주우면 문제 2개. 맞힐 때마다 무기 하나가 바로 강해져요.</li>
+        <li>메뉴의 <b>나의 음운 지도</b>에서 규칙별 정답률을 볼 수 있어요. 약한 규칙 문제가 더 자주 나와요.</li>
+        <li>틀린 문제는 오답 노트에 저장되고, 다음 판에 다시 나와요.</li>
+      </ul>
+      <h3>👹 강적과 보스</h3>
+      <ul>
+        <li><b>강적</b>은 머리 위에 단어를 달고 나와요. 그 단어의 마지막 음운 변동 무기에 <b>약점</b>(2.5배 피해)!</li>
+        <li><b>4:00</b>에 보스가 나와요. 쓰러뜨리면 보너스 문제(변동 순서 맞히기)와 큰 점수.</li>
+        <li><b>5:00</b>까지 버티면 클리어! 다음 스테이지가 열려요.</li>
+      </ul>
+      <h3>🗡️ 무기 = 음운 변동</h3>
+      <table class="wtable" id="h-weapons"></table>
+      <h3>🏆 랭킹</h3>
+      <p><b>최고 점수</b>, 누적 <b>정답왕</b>, 틀렸던 문제를 다시 맞힌 <b>오답 정복</b> 세 가지로 겨뤄요.</p>
+    </div>
+    <button class="btn primary big back" style="margin-top:14px" id="h-ok">알겠어요!</button>
+  </div>
+</section>
+
+<!-- 문제 -->
+<div id="o-q" class="overlay hidden">
+  <div class="card">
+    <div class="qhead"><span class="qtag" id="q-tag">레벨 업 문제</span><span id="q-combo"></span></div>
+    <div id="q-prompt"></div>
+    <div class="opts" id="q-opts"></div>
+    <div id="q-fb"></div>
+    <button id="q-next" class="btn primary big hidden">계속 (Enter)</button>
+  </div>
+</div>
+
+<!-- 강화 선택 -->
+<div id="o-up" class="overlay hidden">
+  <div class="card">
+    <div class="qhead"><span class="qtag" id="up-tag">강화 선택</span><span id="up-sub"></span></div>
+    <div class="ups" id="up-list"></div>
+  </div>
+</div>
+
+<!-- 일시정지 -->
+<div id="o-pause" class="overlay hidden">
+  <div class="card" style="max-width:380px;text-align:center">
+    <h2 style="margin:4px 0 14px">일시정지</h2>
+    <div id="p-info" class="note" style="margin-bottom:14px"></div>
+    <div style="display:grid;gap:10px">
+      <button id="p-resume" class="btn primary big">계속하기</button>
+      <button id="p-sound" class="btn">🔊 소리 켜짐</button>
+      <button id="p-quit" class="btn">그만하고 메뉴로 (기록 저장)</button>
+    </div>
+  </div>
+</div>
+
+<!-- 결과 -->
+<div id="o-result" class="overlay hidden">
+  <div class="card">
+    <div class="res-title" id="res-title"></div>
+    <div class="res-score" id="res-score"></div>
+    <div class="newbest" id="res-best"></div>
+    <div class="res-grid" id="res-grid"></div>
+    <div id="res-wrong"></div>
+    <div class="row" style="margin-top:14px">
+      <button id="res-retry" class="btn primary grow">다시 하기</button>
+      <button id="res-menu" class="btn grow">메뉴로</button>
+    </div>
+  </div>
+</div>
+
+<button id="pauseBtn" class="hidden" aria-label="일시정지">Ⅱ</button>
+<div id="banner" class="hidden"></div>
+<div id="toast" class="hidden"></div>
+
+<script src="config.js?v=3"></script>
+<script>
+  // fb.js(서버 연결)가 준비되면 알려 주는 약속. 인터넷이 안 되면 8초 뒤 '서버 없음'으로 넘어간다.
+  window.EumunFBReady = new Promise(function (ok) { window.__eumunFBOk = ok; setTimeout(function () { ok(null); }, 8000); });
+</script>
+<script type="module" src="fb.js?v=3" onerror="window.__eumunFBOk && window.__eumunFBOk(null)"></script>
+<script src="questions.js?v=3"></script>
+<script src="game.js?v=3"></script>
+</body>
+</html>
